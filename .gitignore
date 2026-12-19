@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Local/private configuration
+config/server.env
+.env
+.env.*
+*.key
+*.pem
+
+# Large collected data and archives
+data/
+archive/
+*.tar
+*.tar.gz
+*.tgz
+*.zip
+*.mp4
+*.avi
+*.mov
+
+# Runtime policy traces and numerical exports
+artifacts/policy_logs/
+artifacts/policy_exports/*.csv
+artifacts/policy_exports/*.npz
+artifacts/bundles/
+artifacts/report_bundle_*/
+artifacts/training/matlab_plot_bundle/
+
+# OS/editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.tmp
+.idea/
+.vscode/

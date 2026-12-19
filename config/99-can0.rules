@@ -1,0 +1,2 @@
+# 插入 USB-CAN(gs_usb) 后自动把 can 接口激活为 1 Mbps
+ACTION=="add", SUBSYSTEM=="net", KERNEL=="can*", RUN+="/bin/sh -c 'sleep 1; /sbin/ip link set %k up type can bitrate 1000000'"

@@ -1,0 +1,10 @@
+# 本机控制端 Python 依赖（Python 3.12）
+pyAgxArm==1.0.0
+python-can==4.6.1
+pyserial>=3.5
+numpy>=1.24
+Pillow>=9
+opencv-python>=4.8
+
+# GPU 服务器端另需：
+#   LeRobot 0.4.1、PyTorch 2.7.1+cu128、transformers 4.53.3

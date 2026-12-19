@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Piper X 监控
+Comment=Piper X 机械臂监控界面
+Exec=/home/alaric/VLA_PIPER_X/2026-12-18_piperx_pi05_real_deploy/scripts/start_gui.sh
+Terminal=false
+Categories=Utility;

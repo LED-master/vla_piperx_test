@@ -1,0 +1,230 @@
+nohup: ignoring input
+INFO 2026-12-18 17:48:24 ot_train.py:163 {'batch_size': 8,
+ 'checkpoint_path': None,
+ 'dataset': {'episodes': None,
+             'image_transforms': {'enable': False,
+                                  'max_num_transforms': 3,
+                                  'random_order': False,
+                                  'tfs': {'affine': {'kwargs': {'degrees': [-5.0,
+                                                                            5.0],
+                                                                'translate': [0.05,
+                                                                              0.05]},
+                                                     'type': 'RandomAffine',
+                                                     'weight': 1.0},
+                                          'brightness': {'kwargs': {'brightness': [0.8,
+                                                                                   1.2]},
+                                                         'type': 'ColorJitter',
+                                                         'weight': 1.0},
+                                          'contrast': {'kwargs': {'contrast': [0.8,
+                                                                               1.2]},
+                                                       'type': 'ColorJitter',
+                                                       'weight': 1.0},
+                                          'hue': {'kwargs': {'hue': [-0.05,
+                                                                     0.05]},
+                                                  'type': 'ColorJitter',
+                                                  'weight': 1.0},
+                                          'saturation': {'kwargs': {'saturation': [0.5,
+                                                                                   1.5]},
+                                                         'type': 'ColorJitter',
+                                                         'weight': 1.0},
+                                          'sharpness': {'kwargs': {'sharpness': [0.5,
+                                                                                 1.5]},
+                                                        'type': 'SharpnessJitter',
+                                                        'weight': 1.0}}},
+             'repo_id': 'local/piperx_pi05',
+             'revision': None,
+             'root': '/root/gpufree-data/datasets/piperx_pi05',
+             'streaming': False,
+             'use_imagenet_stats': True,
+             'video_backend': 'torchcodec'},
+ 'env': None,
+ 'eval': {'batch_size': 50, 'n_episodes': 50, 'use_async_envs': False},
+ 'eval_freq': 20000,
+ 'job_name': 'pi05_piper',
+ 'log_freq': 50,
+ 'num_workers': 4,
+ 'optimizer': {'betas': [0.9, 0.95],
+               'eps': 1e-08,
+               'grad_clip_norm': 1.0,
+               'lr': 2.5e-05,
+               'type': 'adamw',
+               'weight_decay': 0.01},
+ 'output_dir': '/root/gpufree-data/outputs/pi05_piper',
+ 'policy': {'action_expert_variant': 'gemma_300m',
+            'chunk_size': 50,
+            'compile_mode': 'max-autotune',
+            'compile_model': False,
+            'device': 'cuda',
+            'dtype': 'bfloat16',
+            'empty_cameras': 0,
+            'gradient_checkpointing': True,
+            'image_resolution': [224, 224],
+            'input_features': {},
+            'license': None,
+            'max_action_dim': 32,
+            'max_period': 4.0,
+            'max_state_dim': 32,
+            'min_period': 0.004,
+            'n_action_steps': 50,
+            'n_obs_steps': 1,
+            'normalization_mapping': {'ACTION': <NormalizationMode.QUANTILES: 'QUANTILES'>,
+                                      'STATE': <NormalizationMode.QUANTILES: 'QUANTILES'>,
+                                      'VISUAL': <NormalizationMode.IDENTITY: 'IDENTITY'>},
+            'num_inference_steps': 10,
+            'optimizer_betas': [0.9, 0.95],
+            'optimizer_eps': 1e-08,
+            'optimizer_grad_clip_norm': 1.0,
+            'optimizer_lr': 2.5e-05,
+            'optimizer_weight_decay': 0.01,
+            'output_features': {},
+            'paligemma_variant': 'gemma_2b',
+            'pretrained_path': '/root/gpufree-data/pi05_base_old',
+            'private': None,
+            'push_to_hub': False,
+            'repo_id': 'local/piperx_pi05_policy',
+            'scheduler_decay_lr': 2.5e-06,
+            'scheduler_decay_steps': 30000,
+            'scheduler_warmup_steps': 1000,
+            'tags': None,
+            'time_sampling_beta_alpha': 1.5,
+            'time_sampling_beta_beta': 1.0,
+            'time_sampling_offset': 0.001,
+            'time_sampling_scale': 0.999,
+            'tokenizer_max_length': 200,
+            'type': 'pi05',
+            'use_amp': False},
+ 'rename_map': {},
+ 'resume': False,
+ 'save_checkpoint': True,
+ 'save_freq': 1000,
+ 'scheduler': {'decay_lr': 2.5e-06,
+               'num_decay_steps': 30000,
+               'num_warmup_steps': 1000,
+               'peak_lr': 2.5e-05,
+               'type': 'cosine_decay_with_warmup'},
+ 'seed': 1000,
+ 'steps': 3000,
+ 'use_policy_training_preset': True,
+ 'wandb': {'disable_artifact': False,
+           'enable': False,
+           'entity': None,
+           'mode': None,
+           'notes': None,
+           'project': 'lerobot',
+           'run_id': None}}
+INFO 2026-12-18 17:48:24 ot_train.py:171 Logs will be saved locally.
+INFO 2026-12-18 17:48:24 ot_train.py:183 Creating dataset
+INFO 2026-12-18 17:48:24 ot_train.py:202 Creating policy
+The PI05 model is a direct port of the OpenPI implementation.
+This implementation follows the original OpenPI structure for compatibility.
+Original implementation: https://github.com/Physical-Intelligence/openpi
+pretrained_name_or_path: /root/gpufree-data/pi05_base_old
+INFO 2026-12-18 17:49:14 ing_pi05.py:549 Enabled gradient checkpointing for PI05Pytorch model
+Loading model from: /root/gpufree-data/pi05_base_old
+✓ Loaded state dict from model.safetensors
+WARNING 2026-12-18 17:49:18 ng_pi05.py:1023 Vision embedding key might need handling: paligemma_with_expert.paligemma.model.vision_tower.vision_model.embeddings.patch_embedding.bias
+WARNING 2026-12-18 17:49:18 ng_pi05.py:1023 Vision embedding key might need handling: paligemma_with_expert.paligemma.model.vision_tower.vision_model.embeddings.patch_embedding.weight
+Remapped: action_in_proj.bias -> model.action_in_proj.bias
+Remapped: action_in_proj.weight -> model.action_in_proj.weight
+Remapped: action_out_proj.bias -> model.action_out_proj.bias
+Remapped: action_out_proj.weight -> model.action_out_proj.weight
+Remapped: paligemma_with_expert.gemma_expert.lm_head.weight -> model.paligemma_with_expert.gemma_expert.lm_head.weight
+Remapped: paligemma_with_expert.gemma_expert.model.layers.0.input_layernorm.dense.bias -> model.paligemma_with_expert.gemma_expert.model.layers.0.input_layernorm.dense.bias
+Remapped: paligemma_with_expert.gemma_expert.model.layers.0.input_layernorm.dense.weight -> model.paligemma_with_expert.gemma_expert.model.layers.0.input_layernorm.dense.weight
+Remapped: paligemma_with_expert.gemma_expert.model.layers.0.mlp.down_proj.weight -> model.paligemma_with_expert.gemma_expert.model.layers.0.mlp.down_proj.weight
+Remapped: paligemma_with_expert.gemma_expert.model.layers.0.mlp.gate_proj.weight -> model.paligemma_with_expert.gemma_expert.model.layers.0.mlp.gate_proj.weight
+Remapped: paligemma_with_expert.gemma_expert.model.layers.0.mlp.up_proj.weight -> model.paligemma_with_expert.gemma_expert.model.layers.0.mlp.up_proj.weight
+Remapped 812 state dict keys
+Warning: Could not remap state dict keys: Error(s) in loading state_dict for PI05Policy:
+	Missing key(s) in state_dict: "model.paligemma_with_expert.paligemma.model.language_model.embed_tokens.weight".
+加载paligemma-3b-pt-224: /data/models/paligemma-3b-pt-224
+INFO 2026-12-18 17:49:25 ot_train.py:247 Creating optimizer and scheduler
+INFO 2026-12-18 17:49:25 hedulers.py:105 Auto-scaling LR scheduler: num_training_steps (3000) < num_decay_steps (30000). Scaling warmup: 1000 → 100, decay: 30000 → 3000 (scale factor: 0.100)
+INFO 2026-12-18 17:49:25 ot_train.py:259 Output dir: /root/gpufree-data/outputs/pi05_piper
+INFO 2026-12-18 17:49:25 ot_train.py:262 cfg.steps=3000 (3K)
+INFO 2026-12-18 17:49:25 ot_train.py:263 dataset.num_frames=23610 (24K)
+INFO 2026-12-18 17:49:25 ot_train.py:264 dataset.num_episodes=30
+INFO 2026-12-18 17:49:25 ot_train.py:267 Effective batch size: 8 x 1 = 8
+INFO 2026-12-18 17:49:25 ot_train.py:268 num_learnable_params=3616757520 (4B)
+INFO 2026-12-18 17:49:25 ot_train.py:269 num_total_params=3616757520 (4B)
+INFO 2026-12-18 17:49:25 ot_train.py:324 Start offline training on a fixed dataset
+INFO 2026-12-18 17:50:33 ot_train.py:351 step:50 smpl:400 ep:1 epch:0.02 loss:5.365 grdn:41.775 lr:6.6e-06 updt_s:1.338 data_s:0.027
+INFO 2026-12-18 17:51:40 ot_train.py:351 step:100 smpl:800 ep:1 epch:0.03 loss:1.252 grdn:19.662 lr:1.9e-05 updt_s:1.327 data_s:0.006
+INFO 2026-12-18 17:52:47 ot_train.py:351 step:150 smpl:1K ep:2 epch:0.05 loss:0.771 grdn:20.668 lr:2.5e-05 updt_s:1.326 data_s:0.006
+INFO 2026-12-18 17:53:53 ot_train.py:351 step:200 smpl:2K ep:2 epch:0.07 loss:0.352 grdn:9.789 lr:2.5e-05 updt_s:1.321 data_s:0.006
+INFO 2026-12-18 17:55:00 ot_train.py:351 step:250 smpl:2K ep:3 epch:0.08 loss:0.484 grdn:21.621 lr:2.5e-05 updt_s:1.321 data_s:0.006
+INFO 2026-12-18 17:56:06 ot_train.py:351 step:300 smpl:2K ep:3 epch:0.10 loss:0.348 grdn:12.608 lr:2.5e-05 updt_s:1.322 data_s:0.006
+INFO 2026-12-18 17:57:13 ot_train.py:351 step:350 smpl:3K ep:4 epch:0.12 loss:0.315 grdn:8.079 lr:2.4e-05 updt_s:1.319 data_s:0.006
+INFO 2026-12-18 17:58:19 ot_train.py:351 step:400 smpl:3K ep:4 epch:0.14 loss:0.409 grdn:13.623 lr:2.4e-05 updt_s:1.317 data_s:0.006
+INFO 2026-12-18 17:59:26 ot_train.py:351 step:450 smpl:4K ep:5 epch:0.15 loss:0.337 grdn:7.944 lr:2.4e-05 updt_s:1.319 data_s:0.006
+INFO 2026-12-18 18:00:32 ot_train.py:351 step:500 smpl:4K ep:5 epch:0.17 loss:0.257 grdn:6.841 lr:2.4e-05 updt_s:1.316 data_s:0.006
+INFO 2026-12-18 18:01:38 ot_train.py:351 step:550 smpl:4K ep:6 epch:0.19 loss:0.246 grdn:7.065 lr:2.3e-05 updt_s:1.316 data_s:0.006
+INFO 2026-12-18 18:02:44 ot_train.py:351 step:600 smpl:5K ep:6 epch:0.20 loss:0.251 grdn:6.081 lr:2.3e-05 updt_s:1.316 data_s:0.006
+INFO 2026-12-18 18:03:51 ot_train.py:351 step:650 smpl:5K ep:7 epch:0.22 loss:0.308 grdn:9.473 lr:2.3e-05 updt_s:1.328 data_s:0.006
+INFO 2026-12-18 18:04:58 ot_train.py:351 step:700 smpl:6K ep:7 epch:0.24 loss:0.276 grdn:7.122 lr:2.2e-05 updt_s:1.322 data_s:0.006
+INFO 2026-12-18 18:06:04 ot_train.py:351 step:750 smpl:6K ep:8 epch:0.25 loss:0.209 grdn:6.955 lr:2.2e-05 updt_s:1.320 data_s:0.006
+INFO 2026-12-18 18:07:11 ot_train.py:351 step:800 smpl:6K ep:8 epch:0.27 loss:0.242 grdn:7.245 lr:2.1e-05 updt_s:1.327 data_s:0.006
+INFO 2026-12-18 18:08:17 ot_train.py:351 step:850 smpl:7K ep:9 epch:0.29 loss:0.189 grdn:5.743 lr:2.1e-05 updt_s:1.318 data_s:0.006
+INFO 2026-12-18 18:09:24 ot_train.py:351 step:900 smpl:7K ep:9 epch:0.30 loss:0.235 grdn:8.594 lr:2.1e-05 updt_s:1.323 data_s:0.006
+INFO 2026-12-18 18:10:30 ot_train.py:351 step:950 smpl:8K ep:10 epch:0.32 loss:0.182 grdn:5.515 lr:2.0e-05 updt_s:1.319 data_s:0.006
+INFO 2026-12-18 18:11:37 ot_train.py:351 step:1K smpl:8K ep:10 epch:0.34 loss:0.189 grdn:5.484 lr:2.0e-05 updt_s:1.316 data_s:0.006
+INFO 2026-12-18 18:11:37 ot_train.py:361 Checkpoint policy after step 1000
+INFO 2026-12-18 18:13:18 ot_train.py:351 step:1K smpl:8K ep:11 epch:0.36 loss:0.146 grdn:4.716 lr:1.9e-05 updt_s:1.320 data_s:0.006
+INFO 2026-12-18 18:14:24 ot_train.py:351 step:1K smpl:9K ep:11 epch:0.37 loss:0.162 grdn:5.570 lr:1.9e-05 updt_s:1.317 data_s:0.005
+INFO 2026-12-18 18:15:30 ot_train.py:351 step:1K smpl:9K ep:12 epch:0.39 loss:0.147 grdn:5.033 lr:1.8e-05 updt_s:1.314 data_s:0.006
+INFO 2026-12-18 18:16:36 ot_train.py:351 step:1K smpl:10K ep:12 epch:0.41 loss:0.128 grdn:4.430 lr:1.7e-05 updt_s:1.314 data_s:0.006
+INFO 2026-12-18 18:17:42 ot_train.py:351 step:1K smpl:10K ep:13 epch:0.42 loss:0.132 grdn:4.262 lr:1.7e-05 updt_s:1.315 data_s:0.006
+INFO 2026-12-18 18:18:49 ot_train.py:351 step:1K smpl:10K ep:13 epch:0.44 loss:0.120 grdn:3.818 lr:1.6e-05 updt_s:1.316 data_s:0.006
+INFO 2026-12-18 18:19:55 ot_train.py:351 step:1K smpl:11K ep:14 epch:0.46 loss:0.126 grdn:4.056 lr:1.6e-05 updt_s:1.311 data_s:0.006
+INFO 2026-12-18 18:21:01 ot_train.py:351 step:1K smpl:11K ep:14 epch:0.47 loss:0.130 grdn:4.924 lr:1.5e-05 updt_s:1.318 data_s:0.006
+INFO 2026-12-18 18:22:07 ot_train.py:351 step:1K smpl:12K ep:15 epch:0.49 loss:0.118 grdn:3.839 lr:1.5e-05 updt_s:1.313 data_s:0.006
+INFO 2026-12-18 18:23:13 ot_train.py:351 step:2K smpl:12K ep:15 epch:0.51 loss:0.126 grdn:4.462 lr:1.4e-05 updt_s:1.314 data_s:0.006
+INFO 2026-12-18 18:24:19 ot_train.py:351 step:2K smpl:12K ep:16 epch:0.53 loss:0.098 grdn:3.287 lr:1.3e-05 updt_s:1.315 data_s:0.006
+INFO 2026-12-18 18:25:25 ot_train.py:351 step:2K smpl:13K ep:16 epch:0.54 loss:0.094 grdn:2.824 lr:1.3e-05 updt_s:1.311 data_s:0.005
+INFO 2026-12-18 18:26:32 ot_train.py:351 step:2K smpl:13K ep:17 epch:0.56 loss:0.107 grdn:4.583 lr:1.2e-05 updt_s:1.313 data_s:0.006
+INFO 2026-12-18 18:27:38 ot_train.py:351 step:2K smpl:14K ep:17 epch:0.58 loss:0.098 grdn:3.476 lr:1.2e-05 updt_s:1.310 data_s:0.005
+INFO 2026-12-18 18:28:43 ot_train.py:351 step:2K smpl:14K ep:18 epch:0.59 loss:0.091 grdn:3.048 lr:1.1e-05 updt_s:1.310 data_s:0.005
+INFO 2026-12-18 18:29:49 ot_train.py:351 step:2K smpl:14K ep:18 epch:0.61 loss:0.090 grdn:2.917 lr:1.1e-05 updt_s:1.309 data_s:0.005
+INFO 2026-12-18 18:30:55 ot_train.py:351 step:2K smpl:15K ep:19 epch:0.63 loss:0.093 grdn:3.279 lr:1.0e-05 updt_s:1.310 data_s:0.005
+INFO 2026-12-18 18:32:01 ot_train.py:351 step:2K smpl:15K ep:19 epch:0.64 loss:0.092 grdn:3.027 lr:9.4e-06 updt_s:1.310 data_s:0.005
+INFO 2026-12-18 18:33:07 ot_train.py:351 step:2K smpl:16K ep:20 epch:0.66 loss:0.082 grdn:2.963 lr:8.9e-06 updt_s:1.311 data_s:0.006
+INFO 2026-12-18 18:34:13 ot_train.py:351 step:2K smpl:16K ep:20 epch:0.68 loss:0.083 grdn:3.063 lr:8.4e-06 updt_s:1.316 data_s:0.006
+INFO 2026-12-18 18:34:13 ot_train.py:361 Checkpoint policy after step 2000
+INFO 2026-12-18 18:35:53 ot_train.py:351 step:2K smpl:16K ep:21 epch:0.69 loss:0.083 grdn:2.990 lr:7.9e-06 updt_s:1.323 data_s:0.006
+INFO 2026-12-18 18:36:59 ot_train.py:351 step:2K smpl:17K ep:21 epch:0.71 loss:0.082 grdn:3.320 lr:7.4e-06 updt_s:1.324 data_s:0.006
+INFO 2026-12-18 18:38:05 ot_train.py:351 step:2K smpl:17K ep:22 epch:0.73 loss:0.086 grdn:2.933 lr:6.9e-06 updt_s:1.311 data_s:0.006
+INFO 2026-12-18 18:39:11 ot_train.py:351 step:2K smpl:18K ep:22 epch:0.75 loss:0.078 grdn:3.065 lr:6.4e-06 updt_s:1.311 data_s:0.006
+INFO 2026-12-18 18:40:17 ot_train.py:351 step:2K smpl:18K ep:23 epch:0.76 loss:0.080 grdn:2.902 lr:6.0e-06 updt_s:1.310 data_s:0.005
+INFO 2026-12-18 18:41:23 ot_train.py:351 step:2K smpl:18K ep:23 epch:0.78 loss:0.081 grdn:2.955 lr:5.6e-06 updt_s:1.309 data_s:0.005
+INFO 2026-12-18 18:42:29 ot_train.py:351 step:2K smpl:19K ep:24 epch:0.80 loss:0.079 grdn:2.918 lr:5.2e-06 updt_s:1.307 data_s:0.005
+INFO 2026-12-18 18:43:35 ot_train.py:351 step:2K smpl:19K ep:24 epch:0.81 loss:0.077 grdn:2.548 lr:4.8e-06 updt_s:1.309 data_s:0.006
+INFO 2026-12-18 18:44:41 ot_train.py:351 step:2K smpl:20K ep:25 epch:0.83 loss:0.074 grdn:2.696 lr:4.5e-06 updt_s:1.310 data_s:0.006
+INFO 2026-12-18 18:45:46 ot_train.py:351 step:2K smpl:20K ep:25 epch:0.85 loss:0.071 grdn:2.424 lr:4.2e-06 updt_s:1.308 data_s:0.005
+INFO 2026-12-18 18:46:52 ot_train.py:351 step:3K smpl:20K ep:26 epch:0.86 loss:0.080 grdn:3.235 lr:3.9e-06 updt_s:1.308 data_s:0.005
+INFO 2026-12-18 18:47:58 ot_train.py:351 step:3K smpl:21K ep:26 epch:0.88 loss:0.071 grdn:2.618 lr:3.6e-06 updt_s:1.309 data_s:0.005
+INFO 2026-12-18 18:49:04 ot_train.py:351 step:3K smpl:21K ep:27 epch:0.90 loss:0.081 grdn:3.161 lr:3.4e-06 updt_s:1.310 data_s:0.005
+INFO 2026-12-18 18:50:10 ot_train.py:351 step:3K smpl:22K ep:27 epch:0.91 loss:0.069 grdn:2.384 lr:3.1e-06 updt_s:1.310 data_s:0.005
+INFO 2026-12-18 18:51:16 ot_train.py:351 step:3K smpl:22K ep:28 epch:0.93 loss:0.076 grdn:2.712 lr:3.0e-06 updt_s:1.308 data_s:0.005
+INFO 2026-12-18 18:52:22 ot_train.py:351 step:3K smpl:22K ep:28 epch:0.95 loss:0.077 grdn:2.778 lr:2.8e-06 updt_s:1.309 data_s:0.005
+INFO 2026-12-18 18:53:28 ot_train.py:351 step:3K smpl:23K ep:29 epch:0.97 loss:0.075 grdn:2.495 lr:2.7e-06 updt_s:1.308 data_s:0.005
+INFO 2026-12-18 18:54:33 ot_train.py:351 step:3K smpl:23K ep:29 epch:0.98 loss:0.068 grdn:2.440 lr:2.6e-06 updt_s:1.308 data_s:0.006
+INFO 2026-12-18 18:55:39 ot_train.py:351 step:3K smpl:24K ep:30 epch:1.00 loss:0.078 grdn:2.687 lr:2.5e-06 updt_s:1.307 data_s:0.005
+huggingface/tokenizers: The current process just got forked, after parallelism has already been used. Disabling parallelism to avoid deadlocks...
+To disable this warning, you can either:
+	- Avoid using `tokenizers` before the fork if possible
+	- Explicitly set the environment variable TOKENIZERS_PARALLELISM=(true | false)
+huggingface/tokenizers: The current process just got forked, after parallelism has already been used. Disabling parallelism to avoid deadlocks...
+To disable this warning, you can either:
+	- Avoid using `tokenizers` before the fork if possible
+	- Explicitly set the environment variable TOKENIZERS_PARALLELISM=(true | false)
+huggingface/tokenizers: The current process just got forked, after parallelism has already been used. Disabling parallelism to avoid deadlocks...
+To disable this warning, you can either:
+	- Avoid using `tokenizers` before the fork if possible
+	- Explicitly set the environment variable TOKENIZERS_PARALLELISM=(true | false)
+huggingface/tokenizers: The current process just got forked, after parallelism has already been used. Disabling parallelism to avoid deadlocks...
+To disable this warning, you can either:
+	- Avoid using `tokenizers` before the fork if possible
+	- Explicitly set the environment variable TOKENIZERS_PARALLELISM=(true | false)
+INFO 2026-12-18 18:56:46 ot_train.py:351 step:3K smpl:24K ep:30 epch:1.02 loss:0.071 grdn:2.672 lr:2.5e-06 updt_s:1.306 data_s:0.027
+INFO 2026-12-18 18:56:46 ot_train.py:361 Checkpoint policy after step 3000
+INFO 2026-12-18 18:57:18 ot_train.py:430 End of training
