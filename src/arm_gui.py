@@ -317,8 +317,9 @@ def _send_message(sock, obj):
 class PolicyThread(threading.Thread):
     """远程 π0.5 闭环控制。
 
-    服务端一次返回多步动作；本线程在本地按训练频率连续执行，并在缓冲区剩余
-    少量动作时后台预取下一段。当前端旧服务只返回单步时仍可兼容运行。
+    服务端一次返回多步动作；本线程在本地按目标频率执行。prefetch_steps=0 时
+    严格等当前块执行完再推理；大于 0 时在缓冲区剩余少量动作时后台预取下一段。
+    当前端旧服务只返回单步时仍可兼容运行。
 
     关闭策略时只停止发送动作并断开策略连接，不会调用机械臂的
     disable()/reset()/move_j(HOME_POSE)，因此电机继续保持使能悬停。
@@ -328,7 +329,7 @@ class PolicyThread(threading.Thread):
                  host="127.0.0.1", port=8080, task="pick the orange lock and place it in the box",
                  jpeg_quality=80, max_joint_step=0.05, max_gripper_step_mm=10.0,
                  max_data_age=1.0, socket_timeout=15.0, control_rate=30.0,
-                 execution_steps=5, prefetch_steps=4):
+                 execution_steps=5, prefetch_steps=0):
         super().__init__(daemon=True)
         self.robot = robot
         self.effector = effector
@@ -659,7 +660,9 @@ class PolicyThread(threading.Thread):
                     self._buffer_cv.wait(min(next_deadline - now, 0.02))
                     continue
                 record = self._actions.popleft()
-                if len(self._actions) <= self.prefetch_steps and not self._request_inflight:
+                if (self.prefetch_steps > 0
+                        and len(self._actions) <= self.prefetch_steps
+                        and not self._request_inflight):
                     self._request_event.set()
 
             if record["generation"] != generation or not self._still_current(generation):
@@ -1438,8 +1441,8 @@ def main() -> int:
                         help="本地执行动作块的控制频率 (Hz)")
     parser.add_argument("--policy-execution-steps", type=int, default=5,
                         help="每次取回并在本地执行的完整动作步数")
-    parser.add_argument("--policy-prefetch-steps", type=int, default=4,
-                        help="动作缓冲区剩余多少步时后台预取下一段")
+    parser.add_argument("--policy-prefetch-steps", type=int, default=0,
+                        help="串联模式为 0（执行完当前块再推理）；>0 为提前预取")
     parser.add_argument("--no-gripper", action="store_true")
     args = parser.parse_args()
 
