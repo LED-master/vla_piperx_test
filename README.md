@@ -70,6 +70,48 @@ cd /home/alaric/VLA_PIPER_X/2026-12-18_piperx_pi05_real_deploy
 /home/alaric/venv/bin/python src/export_policy_log.py
 ```
 
+## 单独测试 SO-101 → Piper X 映射
+
+所需文件：
+
+- `src/so101_to_piper.py`：实时映射主程序
+- `src/piper_mapping.py`：关节对应关系和方向
+- `src/feetech_bus.py`：SO-101 舵机总线读取
+- `src/piper_x_check.py`：Piper CAN 连接与状态辅助
+- `src/project_paths.py`：统一路径
+- `src/so101_calibrate.py`：主臂标定
+- `config/so101_calib.json`：当前这套主臂的标定值
+
+当前实测映射：
+
+```text
+ID1 shoulder_pan  -> J1  sign -1
+ID2 shoulder_lift -> J2  sign +1
+ID3 elbow_flex    -> J3  sign +1
+ID4 wrist_flex    -> J4  sign +1
+ID5 wrist_roll    -> J6  sign -1
+ID6 gripper       -> 夹爪
+J5                 无主臂对应，保持当前值
+```
+
+同门第一次使用：
+
+```bash
+# 激活同门自己的 Python 虚拟环境后，确认主臂舵机在线
+python src/feetech_bus.py \
+  --port /dev/ttyACM0 --scan
+
+# 使用自己的 SO-101 时先重新标定，不要直接套用别人的标定值
+python src/so101_calibrate.py \
+  --port /dev/ttyACM0
+
+# 只观察映射输出，不驱动 Piper
+python src/so101_to_piper.py \
+  --port /dev/ttyACM0 --dry-run
+```
+
+确认方向和角度百分比合理、Piper 周围安全且急停在手边后，去掉 `--dry-run` 再运行。Ctrl+C 默认保持当前位置并保持使能；只有显式加入 `--home-on-exit` 才会回预设位。
+
 ## 本机私有配置
 
 `config/server.env` 保存当前 GPU 服务器地址和 SSH 端口，已加入 `.gitignore`，不会上传 GitHub。公开模板只使用 `PIPER_SERVER_IP`、`PIPER_SERVER_PORT` 和 `PIPER_SERVER_USER` 环境变量。

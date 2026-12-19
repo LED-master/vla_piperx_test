@@ -101,6 +101,8 @@ def main() -> int:
     parser.add_argument("--rate", type=float, default=30.0)
     parser.add_argument("--no-gripper", action="store_true")
     parser.add_argument("--dry-run", action="store_true", help="只打印映射，不发指令")
+    parser.add_argument("--home-on-exit", action="store_true",
+                        help="退出前显式回到 HOME_POSE；默认保持当前位置且不失能")
     args = parser.parse_args()
 
     if not os.path.exists(args.calib):
@@ -185,12 +187,15 @@ def main() -> int:
                 time.sleep(interval - elapsed)
     except KeyboardInterrupt:
         print("\n停止映射")
-        if arm is not None:
+        if arm is not None and args.home_on_exit:
             try:
+                print("已指定 --home-on-exit，正在回到 HOME_POSE...")
                 arm.move_j(HOME_POSE)
                 wait_motion_done(arm, 10.0)
             except Exception:  # noqa: BLE001
                 pass
+        elif arm is not None:
+            print("保持当前使能位置（不失能、不回零）")
     finally:
         bus.close()
         if arm is not None:
