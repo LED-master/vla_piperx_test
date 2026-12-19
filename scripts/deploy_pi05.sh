@@ -13,6 +13,7 @@ if [ -f "${ROOT}/config/server.env" ]; then
 fi
 IP="${PIPER_SERVER_IP:-}"
 SSH_USER="${PIPER_SERVER_USER:-root}"
+SSH_KEY="${PIPER_SERVER_KEY:-}"
 PORT="${PIPER_SERVER_PORT:-22}"
 LOCAL_PORT=8080
 REMOTE_PORT=8080
@@ -36,7 +37,12 @@ if ! ss -ltn 2>/dev/null | grep -qE "[:.]${LOCAL_PORT}[[:space:]]"; then
     exit 1
   fi
   echo ">>> 打开 SSH 策略隧道 ${IP}:${PORT}（输入服务器密码后会自动转入后台）..."
-  ssh -f -N -L "${LOCAL_PORT}:127.0.0.1:${REMOTE_PORT}" "${SSH_USER}@${IP}" -p "${PORT}"
+  SSH_OPTS=()
+  if [ -n "${SSH_KEY}" ]; then
+    SSH_OPTS=(-i "${SSH_KEY}")
+  fi
+  ssh "${SSH_OPTS[@]}" -f -N -L "${LOCAL_PORT}:127.0.0.1:${REMOTE_PORT}" \
+    "${SSH_USER}@${IP}" -p "${PORT}"
   sleep 1
 fi
 if ! ss -ltn 2>/dev/null | grep -qE "[:.]${LOCAL_PORT}[[:space:]]"; then
