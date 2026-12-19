@@ -328,7 +328,7 @@ class PolicyThread(threading.Thread):
                  host="127.0.0.1", port=8080, task="pick the orange lock and place it in the box",
                  jpeg_quality=80, max_joint_step=0.05, max_gripper_step_mm=10.0,
                  max_data_age=1.0, socket_timeout=15.0, control_rate=30.0,
-                 execution_steps=50, prefetch_steps=15):
+                 execution_steps=5, prefetch_steps=4):
         super().__init__(daemon=True)
         self.robot = robot
         self.effector = effector
@@ -1436,9 +1436,9 @@ def main() -> int:
                         help="等待策略服务响应的超时 (秒)")
     parser.add_argument("--policy-rate", type=float, default=30.0,
                         help="本地执行动作块的控制频率 (Hz)")
-    parser.add_argument("--policy-execution-steps", type=int, default=50,
+    parser.add_argument("--policy-execution-steps", type=int, default=5,
                         help="每次取回并在本地执行的完整动作步数")
-    parser.add_argument("--policy-prefetch-steps", type=int, default=15,
+    parser.add_argument("--policy-prefetch-steps", type=int, default=4,
                         help="动作缓冲区剩余多少步时后台预取下一段")
     parser.add_argument("--no-gripper", action="store_true")
     args = parser.parse_args()

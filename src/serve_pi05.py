@@ -14,8 +14,8 @@
 服务端返回：
     {"actions": np.float32(N,7), "action": np.float32(7+)}
 
-客户端可传 chunk_steps=N。模型仍使用训练配置 chunk_size=50 预测完整动作块，
-服务端返回前 N 步（N<=50），由客户端本地按 30 Hz 执行并在后台预取下一块。
+默认配置为预测 20 步、只返回/执行前 5 步，然后下一次推理重新规划。
+这两个 horizon 可用命令行参数调整。
 """
 
 import argparse
@@ -123,12 +123,26 @@ def main():
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
     parser.add_argument("--device", default="cuda")
+    parser.add_argument("--prediction-steps", type=int, default=20,
+                        help="每次模型预测的动作 horizon")
+    parser.add_argument("--execution-steps", type=int, default=5,
+                        help="每次取回并执行的动作步数，必须不大于 prediction-steps")
     parser.add_argument("--selftest", action="store_true")
     args = parser.parse_args()
+    if not (1 <= args.execution_steps <= args.prediction_steps <= 100):
+        parser.error("要求 1 <= execution_steps <= prediction_steps <= 100")
 
     device = torch.device(args.device)
     print("loading policy from", args.checkpoint, flush=True)
     policy = PI05Policy.from_pretrained(args.checkpoint).to(device).eval()
+    # 只改变推理时的 action horizon，不修改模型权重。
+    policy.config.chunk_size = args.prediction_steps
+    policy.config.n_action_steps = args.execution_steps
+    print(
+        f"action horizon: predict={policy.config.chunk_size}, "
+        f"execute={policy.config.n_action_steps}",
+        flush=True,
+    )
     preprocess, postprocess = make_pre_post_processors(
         policy.config,
         args.checkpoint,
@@ -141,10 +155,8 @@ def main():
                              (str(v.dtype) if hasattr(v, "dtype") else "")) for k, v in template.items()], flush=True)
 
     def infer_chunk(obs):
-        requested = int(obs.get("chunk_steps", 1))
-        requested = max(1, min(requested, int(policy.config.chunk_size)))
-        # 保留模型训练时的 chunk_size=50；只调整实际取回/执行的 horizon。
-        policy.config.n_action_steps = requested
+        requested = int(obs.get("chunk_steps", policy.config.n_action_steps))
+        requested = max(1, min(requested, int(policy.config.n_action_steps)))
         policy.reset()
         frame = build_frame(template, obs)
         batch = preprocess(frame)

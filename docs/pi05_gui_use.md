@@ -56,13 +56,17 @@ bash scripts/deploy_pi05.sh
 
 脚本会复用或建立 SSH 隧道，然后打开 GUI。以前只打开监控界面的 `armgui` 仍然可用，只是不会自动建立策略隧道。
 
-新版采用动作块执行：服务端保持 `chunk_size=50` 预测，客户端以 30 Hz 本地执行，并在缓冲区剩余 15 步时预取下一块。默认是 `50/15`；需要缩短重规划窗口时可这样启动：
+新版采用动作块执行：当前设置为服务端预测 20 步、只执行前 5 步，客户端按 30 Hz 本地执行，缓冲区剩余 4 步时预取下一块。需要回退到预测/执行 50 步时：
 
 ```bash
+# 服务器
+python serve_pi05.py --prediction-steps 50 --execution-steps 50
+
+# 本机
 bash scripts/deploy_pi05.sh \
   --policy-rate 30 \
-  --policy-execution-steps 20 \
-  --policy-prefetch-steps 10
+  --policy-execution-steps 50 \
+  --policy-prefetch-steps 15
 ```
 
 ## 3. 在 GUI 中执行
