@@ -47,4 +47,4 @@ fi
 echo ">>> 策略隧道 OK：127.0.0.1:${LOCAL_PORT}"
 echo ">>> GUI 中点击“π0.5 策略控制”后才会开始发动作"
 exec /home/alaric/venv/bin/python src/arm_gui.py \
-  --policy-host 127.0.0.1 --policy-port "${LOCAL_PORT}"
+  --policy-host 127.0.0.1 --policy-port "${LOCAL_PORT}" "$@"

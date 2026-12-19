@@ -56,6 +56,15 @@ bash scripts/deploy_pi05.sh
 
 脚本会复用或建立 SSH 隧道，然后打开 GUI。以前只打开监控界面的 `armgui` 仍然可用，只是不会自动建立策略隧道。
 
+新版采用动作块执行：服务端保持 `chunk_size=50` 预测，客户端以 30 Hz 本地执行，并在缓冲区剩余 15 步时预取下一块。默认是 `50/15`；需要缩短重规划窗口时可这样启动：
+
+```bash
+bash scripts/deploy_pi05.sh \
+  --policy-rate 30 \
+  --policy-execution-steps 20 \
+  --policy-prefetch-steps 10
+```
+
 ## 3. 在 GUI 中执行
 
 1. 确认两路相机都有画面，关节使能正常，`arm_status=0`。

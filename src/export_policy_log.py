@@ -59,7 +59,8 @@ def quantiles(values):
 
 def export_csv(path, rows, elapsed, interval_ms):
     header = [
-        "sample", "elapsed_s", "wall_time_iso", "rtt_ms", "infer_ms", "interval_ms",
+        "sample", "elapsed_s", "wall_time_iso", "rtt_ms", "action_age_ms",
+        "infer_ms", "interval_ms",
         *[f"state_j{i}_rad" for i in range(1, 7)], "state_gripper_mm",
         *[f"action_raw_j{i}_rad" for i in range(1, 7)], "action_raw_gripper_mm",
         *[f"action_cmd_j{i}_rad" for i in range(1, 7)], "action_cmd_gripper_mm",
@@ -74,7 +75,8 @@ def export_csv(path, rows, elapsed, interval_ms):
             iso = datetime.fromtimestamp(r["wall_time"]).astimezone().isoformat(timespec="milliseconds")
             writer.writerow([
                 i, f"{elapsed[i]:.6f}", iso, f"{r['rtt_ms']:.3f}",
-                f"{r.get('infer_ms', 0):.3f}", f"{interval_ms[i]:.3f}",
+                f"{r.get('action_age_ms', 0):.3f}", f"{r.get('infer_ms', 0):.3f}",
+                f"{interval_ms[i]:.3f}",
                 *[f"{x:.8f}" for x in state],
                 *[f"{x:.8f}" for x in raw],
                 *[f"{x:.8f}" for x in cmd],

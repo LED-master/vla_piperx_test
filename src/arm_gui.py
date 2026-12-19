@@ -25,6 +25,7 @@ Piper X 机械臂监控 + SO-101 遥操作 + π0.5 数据采集 GUI。
 """
 
 import argparse
+from collections import deque
 import json
 import math
 import os
@@ -171,6 +172,7 @@ class SharedState:
         self.policy_status = "未开启"
         self.policy_error = None
         self.policy_rtt_ms = None
+        self.policy_rate_hz = None
 
 
 class RobotReader(threading.Thread):
@@ -315,6 +317,9 @@ def _send_message(sock, obj):
 class PolicyThread(threading.Thread):
     """远程 π0.5 闭环控制。
 
+    服务端一次返回多步动作；本线程在本地按训练频率连续执行，并在缓冲区剩余
+    少量动作时后台预取下一段。当前端旧服务只返回单步时仍可兼容运行。
+
     关闭策略时只停止发送动作并断开策略连接，不会调用机械臂的
     disable()/reset()/move_j(HOME_POSE)，因此电机继续保持使能悬停。
     """
@@ -322,7 +327,8 @@ class PolicyThread(threading.Thread):
     def __init__(self, robot, effector, shared, joint_limits, gripper_max_m,
                  host="127.0.0.1", port=8080, task="pick the orange lock and place it in the box",
                  jpeg_quality=80, max_joint_step=0.05, max_gripper_step_mm=10.0,
-                 max_data_age=1.0, socket_timeout=15.0):
+                 max_data_age=1.0, socket_timeout=15.0, control_rate=30.0,
+                 execution_steps=50, prefetch_steps=15):
         super().__init__(daemon=True)
         self.robot = robot
         self.effector = effector
@@ -337,9 +343,20 @@ class PolicyThread(threading.Thread):
         self.max_gripper_step_mm = max(0.1, float(max_gripper_step_mm))
         self.max_data_age = max(0.2, float(max_data_age))
         self.socket_timeout = max(2.0, float(socket_timeout))
+        self.control_rate = clamp(float(control_rate), 5.0, 60.0)
+        self.control_period = 1.0 / self.control_rate
+        self.execution_steps = int(clamp(float(execution_steps), 1.0, 100.0))
+        self.prefetch_steps = int(clamp(
+            float(prefetch_steps), 0.0, max(0.0, self.execution_steps - 1.0)))
         self.stop = threading.Event()
         self._sock = None
         self._sock_lock = threading.Lock()
+        self._actions = deque()
+        self._buffer_lock = threading.Lock()
+        self._buffer_cv = threading.Condition(self._buffer_lock)
+        self._request_event = threading.Event()
+        self._request_inflight = False
+        self._network_thread = None
         self._log_dir = str(POLICY_LOG_DIR)
         self._log_generation = None
         self._log_path = None
@@ -351,12 +368,20 @@ class PolicyThread(threading.Thread):
             self.shared.policy_generation += 1
             self.shared.policy_enabled = enabled
             self.shared.policy_rtt_ms = None
+            self.shared.policy_rate_hz = None
             if enabled:
                 self.shared.policy_error = None
                 self.shared.policy_status = "正在连接策略服务..."
             else:
                 self.shared.policy_error = None
                 self.shared.policy_status = "已暂停（保持使能）"
+        with self._buffer_cv:
+            self._actions.clear()
+            if enabled:
+                self._request_event.set()
+            else:
+                self._request_event.clear()
+            self._buffer_cv.notify_all()
         if not enabled:
             # 立即打断可能阻塞在 recv() 的请求；线程随后不会发送动作。
             self.close_connection()
@@ -414,15 +439,19 @@ class PolicyThread(threading.Thread):
                 self.shared.policy_error = str(message)
                 self.shared.policy_status = "已停止（保持使能）"
                 self.shared.policy_rtt_ms = None
+                self.shared.policy_rate_hz = None
                 changed = True
         self.close_connection()
+        with self._buffer_cv:
+            self._actions.clear()
+            self._buffer_cv.notify_all()
         if changed:
             # 终端也留一条完整错误，避免 GUI 状态栏截断后无法定位。
             print(f"[策略] 已停止输出（保持使能）：{message}", flush=True)
         return changed
 
-    def _write_policy_log(self, generation, request_t, response, action,
-                          commands, current, gripper_cmd_mm, current_grip):
+    def _write_policy_log(self, generation, chunk_meta, action, commands,
+                          current, gripper_cmd_mm, current_grip):
         """记录原始动作、实际下发、反馈和时延，便于复现抖动/为何够不到物体。"""
         try:
             if self._log_generation != generation:
@@ -433,9 +462,10 @@ class PolicyThread(threading.Thread):
                 print(f"[策略] 本次动作日志：{self._log_path}", flush=True)
             record = {
                 "wall_time": time.time(),
-                "request_monotonic": request_t,
-                "rtt_ms": (time.monotonic() - request_t) * 1000.0,
-                "infer_ms": float(response.get("infer_s", 0.0)) * 1000.0,
+                "request_monotonic": chunk_meta["request_t"],
+                "rtt_ms": chunk_meta["rtt_ms"],
+                "action_age_ms": (time.monotonic() - chunk_meta["request_t"]) * 1000.0,
+                "infer_ms": chunk_meta["infer_ms"],
                 "action_raw": [float(x) for x in action[:7]],
                 "action_cmd": [float(x) for x in commands],
                 "gripper_cmd_mm": None if gripper_cmd_mm is None else float(gripper_cmd_mm),
@@ -448,103 +478,194 @@ class PolicyThread(threading.Thread):
             # 日志失败不能反过来中断机械臂当前控制。
             print(f"[策略] 日志写入失败（不影响控制）：{exc}", flush=True)
 
+    def _still_current(self, generation):
+        with self.shared.command_lock:
+            return (self.shared.policy_enabled
+                    and self.shared.policy_generation == generation
+                    and not self.stop.is_set())
+
+    def _build_observation(self, generation):
+        now = time.monotonic()
+        with self.shared.lock:
+            joints = None if self.shared.joints is None else list(self.shared.joints)
+            joints_t = self.shared.joints_t
+            gripper_mm = self.shared.gripper_mm
+            arm_status = self.shared.arm_status
+            frame_l = None if self.shared.frame_l is None else self.shared.frame_l.copy()
+            frame_r = None if self.shared.frame_r is None else self.shared.frame_r.copy()
+            frame_l_t = self.shared.frame_l_t
+            frame_r_t = self.shared.frame_r_t
+
+        missing = []
+        if joints is None or len(joints) != 6 or now - joints_t > self.max_data_age:
+            missing.append("关节状态")
+        if arm_status is None:
+            missing.append("整臂状态")
+        if frame_l is None or now - frame_l_t > self.max_data_age:
+            missing.append("左相机")
+        if frame_r is None or now - frame_r_t > self.max_data_age:
+            missing.append("右相机")
+        if missing:
+            self._set_status(generation, "等待数据：" + "、".join(missing))
+            return None
+        if arm_status != 0:
+            self._fail(generation, f"整臂状态异常({arm_status})，策略已停止")
+            return None
+        try:
+            enc = [cv2.IMWRITE_JPEG_QUALITY, self.jpeg_quality]
+            ok_l, buf_l = cv2.imencode(".jpg", frame_l, enc)
+            ok_r, buf_r = cv2.imencode(".jpg", frame_r, enc)
+            if not ok_l or not ok_r:
+                raise RuntimeError("相机图像 JPEG 编码失败")
+            return {
+                "state": np.asarray(joints + [
+                    gripper_mm if gripper_mm is not None else 0.0], dtype=np.float32),
+                "left": buf_l.tobytes(),
+                "right": buf_r.tobytes(),
+                "task": self.task,
+                "chunk_steps": self.execution_steps,
+            }
+        except Exception as exc:  # noqa: BLE001
+            self._fail(generation, f"准备策略输入失败：{exc}")
+            return None
+
+    def _parse_actions(self, response):
+        if "actions" in response:
+            actions = np.asarray(response["actions"], dtype=np.float32)
+            if actions.ndim == 1:
+                actions = actions.reshape(1, -1)
+            actions = actions.reshape(actions.shape[0], -1)[:, :7]
+        else:
+            actions = np.asarray(response["action"], dtype=np.float32).reshape(1, -1)[:, :7]
+        if actions.ndim != 2 or actions.shape[0] < 1 or actions.shape[1] < 7:
+            raise ValueError(f"动作块维度非法：{actions.shape}")
+        actions = actions[:self.execution_steps]
+        if not np.isfinite(actions).all():
+            raise ValueError("动作块包含 NaN 或 Inf")
+        return actions
+
+    def _network_loop(self):
+        """唯一网络线程：按需预取动作块，旧服务器单步响应也可兼容。"""
+        while not self.stop.is_set():
+            if not self._request_event.wait(0.05):
+                continue
+            self._request_event.clear()
+            if not self._still_current(self.shared.policy_generation):
+                continue
+            with self.shared.command_lock:
+                if not self.shared.policy_enabled:
+                    continue
+                generation = self.shared.policy_generation
+            with self._buffer_cv:
+                if self._request_inflight or len(self._actions) > self.prefetch_steps:
+                    continue
+                self._request_inflight = True
+
+            try:
+                obs = self._build_observation(generation)
+                if obs is None:
+                    continue
+                sock = self._get_socket(generation)
+                if sock is None:
+                    continue
+                self._set_status(
+                    generation,
+                    f"预取动作块（{self.execution_steps} 步）...")
+                request_t = time.monotonic()
+                _send_message(sock, obs)
+                response = _recv_message(sock)
+                rtt_ms = (time.monotonic() - request_t) * 1000.0
+                if not self._still_current(generation):
+                    continue
+                actions = self._parse_actions(response)
+                meta = {
+                    "request_t": request_t,
+                    "rtt_ms": rtt_ms,
+                    "infer_ms": float(response.get("infer_s", 0.0)) * 1000.0,
+                    "generation": generation,
+                }
+                with self._buffer_cv:
+                    if self._still_current(generation):
+                        for action in actions:
+                            self._actions.append({
+                                "action": action.copy(),
+                                "meta": meta,
+                                "generation": generation,
+                            })
+                    self._buffer_cv.notify_all()
+            except (OSError, ConnectionError, EOFError, pickle.PickleError,
+                    ValueError, KeyError, TypeError) as exc:
+                self.close_connection()
+                if self._still_current(generation):
+                    self._fail(generation, f"策略服务连接失败：{exc}")
+            except Exception as exc:  # noqa: BLE001
+                self.close_connection()
+                if self._still_current(generation):
+                    self._fail(generation, f"策略服务响应异常：{exc}")
+            finally:
+                with self._buffer_cv:
+                    self._request_inflight = False
+                    self._buffer_cv.notify_all()
+
     def run(self):
+        self._network_thread = threading.Thread(
+            target=self._network_loop, name="pi05-policy-network", daemon=True)
+        self._network_thread.start()
+        active_generation = None
+        next_deadline = 0.0
+        last_exec_t = None
+        rate_ema = None
+        last_enable_check = 0.0
+
         while not self.stop.is_set():
             with self.shared.command_lock:
                 enabled = self.shared.policy_enabled
                 generation = self.shared.policy_generation
             if not enabled:
+                if active_generation is not None:
+                    with self._buffer_cv:
+                        self._actions.clear()
+                        self._request_event.clear()
+                        self._buffer_cv.notify_all()
+                    active_generation = None
                 if self._sock is not None:
                     self.close_connection()
-                time.sleep(0.05)
+                time.sleep(0.02)
                 continue
 
             now = time.monotonic()
-            with self.shared.lock:
-                joints = None if self.shared.joints is None else list(self.shared.joints)
-                joints_t = self.shared.joints_t
-                gripper_mm = self.shared.gripper_mm
-                arm_status = self.shared.arm_status
-                frame_l = None if self.shared.frame_l is None else self.shared.frame_l.copy()
-                frame_r = None if self.shared.frame_r is None else self.shared.frame_r.copy()
-                frame_l_t = self.shared.frame_l_t
-                frame_r_t = self.shared.frame_r_t
+            if generation != active_generation:
+                with self._buffer_cv:
+                    self._actions.clear()
+                    self._request_event.clear()
+                active_generation = generation
+                next_deadline = now
+                last_exec_t = None
+                rate_ema = None
+                last_enable_check = 0.0
 
-            missing = []
-            if joints is None or len(joints) != 6 or now - joints_t > self.max_data_age:
-                missing.append("关节状态")
-            if arm_status is None:
-                missing.append("整臂状态")
-            if frame_l is None or now - frame_l_t > self.max_data_age:
-                missing.append("左相机")
-            if frame_r is None or now - frame_r_t > self.max_data_age:
-                missing.append("右相机")
-            if missing:
-                self._set_status(generation, "等待数据：" + "、".join(missing))
-                time.sleep(0.05)
-                continue
-            if arm_status != 0:
-                self._fail(generation, f"整臂状态异常({arm_status})，策略已停止")
-                continue
-
-            try:
-                enc = [cv2.IMWRITE_JPEG_QUALITY, self.jpeg_quality]
-                ok_l, buf_l = cv2.imencode(".jpg", frame_l, enc)
-                ok_r, buf_r = cv2.imencode(".jpg", frame_r, enc)
-                if not ok_l or not ok_r:
-                    raise RuntimeError("相机图像 JPEG 编码失败")
-                obs = {
-                    "state": np.asarray(joints + [
-                        gripper_mm if gripper_mm is not None else 0.0], dtype=np.float32),
-                    "left": buf_l.tobytes(),
-                    "right": buf_r.tobytes(),
-                    "task": self.task,
-                }
-            except Exception as exc:  # noqa: BLE001
-                self._fail(generation, f"准备策略输入失败：{exc}")
-                continue
-
-            try:
-                sock = self._get_socket(generation)
-                if sock is None:
+            record = None
+            with self._buffer_cv:
+                if len(self._actions) <= self.prefetch_steps and not self._request_inflight:
+                    self._request_event.set()
+                if not self._actions:
+                    self._set_status(
+                        generation,
+                        "等待下一段动作..." if self._request_inflight
+                        else "正在请求动作块...")
+                    self._buffer_cv.wait(0.01)
                     continue
-                self._set_status(generation, "等待策略返回...")
-                request_t = time.monotonic()
-                _send_message(sock, obs)
-                response = _recv_message(sock)
-            except (OSError, ConnectionError, EOFError, pickle.PickleError) as exc:
-                self.close_connection()
-                with self.shared.command_lock:
-                    still_current = (self.shared.policy_enabled
-                                     and self.shared.policy_generation == generation
-                                     and not self.stop.is_set())
-                if still_current:
-                    self._fail(generation, f"策略服务连接失败：{exc}")
-                continue
-            except Exception as exc:  # noqa: BLE001
-                self.close_connection()
-                self._set_status(generation, f"策略响应异常：{exc}")
-                self._fail(generation, f"策略服务响应异常：{exc}")
-                continue
+                if now < next_deadline:
+                    self._buffer_cv.wait(min(next_deadline - now, 0.02))
+                    continue
+                record = self._actions.popleft()
+                if len(self._actions) <= self.prefetch_steps and not self._request_inflight:
+                    self._request_event.set()
 
-            # 推理期间用户可能已经取消勾选、急停或切到主臂模式；
-            # 旧代次的响应必须直接丢弃，绝不能补发一个动作。
-            with self.shared.command_lock:
-                still_current = (self.shared.policy_enabled
-                                 and self.shared.policy_generation == generation
-                                 and not self.stop.is_set())
-            if not still_current:
+            if record["generation"] != generation or not self._still_current(generation):
                 continue
-
-            try:
-                action = np.asarray(response["action"], dtype=np.float32).reshape(-1)
-                if action.size < 7 or not np.isfinite(action[:7]).all():
-                    raise ValueError(f"动作维度或数值非法：{action}")
-            except Exception as exc:  # noqa: BLE001
-                self._fail(generation, f"策略动作无效：{exc}")
-                continue
-
-            # 推理后重新读取最新 state，避免拿旧角度当限速基准。
+            action = record["action"]
+            chunk_meta = record["meta"]
             now = time.monotonic()
             with self.shared.lock:
                 current = None if self.shared.joints is None else list(self.shared.joints)
@@ -558,13 +679,15 @@ class PolicyThread(threading.Thread):
             if current_status != 0:
                 self._fail(generation, f"整臂状态异常({current_status})，策略已停止")
                 continue
-            try:
-                enabled_now = self.robot.get_joints_enable_status_list()
-                if not enabled_now or not all(enabled_now):
-                    raise RuntimeError(f"关节未全部使能：{enabled_now}")
-            except Exception as exc:  # noqa: BLE001
-                self._fail(generation, f"使能状态检查失败：{exc}")
-                continue
+            if now - last_enable_check >= 0.2:
+                try:
+                    enabled_now = self.robot.get_joints_enable_status_list()
+                    if not enabled_now or not all(enabled_now):
+                        raise RuntimeError(f"关节未全部使能：{enabled_now}")
+                    last_enable_check = now
+                except Exception as exc:  # noqa: BLE001
+                    self._fail(generation, f"使能状态检查失败：{exc}")
+                    continue
 
             commands = []
             for i in range(6):
@@ -596,16 +719,23 @@ class PolicyThread(threading.Thread):
                     if self.effector is not None and gripper_cmd_mm is not None:
                         self.effector.move_gripper_m(gripper_cmd_mm / 1000.0)
                     self._write_policy_log(
-                        generation, request_t, response, action, commands,
+                        generation, chunk_meta, action, commands,
                         current, gripper_cmd_mm, current_grip)
+                    if last_exec_t is not None:
+                        instant = 1.0 / max(time.monotonic() - last_exec_t, 1e-6)
+                        rate_ema = instant if rate_ema is None else rate_ema * 0.9 + instant * 0.1
+                    last_exec_t = time.monotonic()
                     with self.shared.lock:
                         self.shared.action_rad = list(commands)
                         if gripper_cmd_mm is not None:
                             self.shared.action_gripper_mm = gripper_cmd_mm
-                        rtt_ms = (time.monotonic() - request_t) * 1000.0
-                        self.shared.policy_rtt_ms = rtt_ms
+                        self.shared.policy_rtt_ms = chunk_meta["rtt_ms"]
+                        self.shared.policy_rate_hz = rate_ema
                         self.shared.policy_status = "运行中"
                         self.shared.policy_error = None
+                next_deadline = next_deadline + self.control_period
+                if next_deadline < time.monotonic():
+                    next_deadline = time.monotonic() + self.control_period
             except Exception as exc:  # noqa: BLE001
                 self._fail(generation, f"发送策略动作失败：{exc}")
 
@@ -948,6 +1078,7 @@ class ArmGUI:
             self.shared.policy_status = "已停止（保持使能）"
             self.shared.policy_error = None
             self.shared.policy_rtt_ms = None
+            self.shared.policy_rate_hz = None
         self.teleop_var.set(False)
         self.policy_var.set(False)
         self.policy_thread.close_connection()
@@ -995,6 +1126,7 @@ class ArmGUI:
             self.shared.policy_generation += 1
             self.shared.policy_status = "已停止（保持使能）"
             self.shared.policy_rtt_ms = None
+            self.shared.policy_rate_hz = None
             self.robot.electronic_emergency_stop()
         self.teleop_var.set(False)
         self.policy_var.set(False)
@@ -1214,12 +1346,15 @@ class ArmGUI:
             policy_status = self.shared.policy_status
             policy_error = self.shared.policy_error
             policy_rtt = self.shared.policy_rtt_ms
+            policy_rate = self.shared.policy_rate_hz
             teleop_on = self.shared.teleop_enabled
             teleop_error = self.shared.teleop_error
 
         if policy_on:
             if policy_status == "运行中" and policy_rtt is not None:
-                text = f"状态: π0.5 运行中 | RTT {policy_rtt:.0f} ms | 取消勾选仅暂停"
+                rate_text = "--" if policy_rate is None else f"{policy_rate:.1f} Hz"
+                text = (f"状态: π0.5 运行中 | {rate_text} | "
+                        f"RTT {policy_rtt:.0f} ms | 取消勾选仅暂停")
             else:
                 text = f"状态: {policy_status}"
         elif policy_error:
@@ -1260,6 +1395,7 @@ class ArmGUI:
             self.shared.policy_generation += 1
             self.shared.policy_status = "已停止（保持使能）"
             self.shared.policy_rtt_ms = None
+            self.shared.policy_rate_hz = None
         self.reader.stop.set()
         self.cam0_thread.stop.set()
         self.cam1_thread.stop.set()
@@ -1298,6 +1434,12 @@ def main() -> int:
                         help="策略执行允许的相机/状态最大延迟 (秒)")
     parser.add_argument("--policy-timeout", type=float, default=15.0,
                         help="等待策略服务响应的超时 (秒)")
+    parser.add_argument("--policy-rate", type=float, default=30.0,
+                        help="本地执行动作块的控制频率 (Hz)")
+    parser.add_argument("--policy-execution-steps", type=int, default=50,
+                        help="每次取回并在本地执行的完整动作步数")
+    parser.add_argument("--policy-prefetch-steps", type=int, default=15,
+                        help="动作缓冲区剩余多少步时后台预取下一段")
     parser.add_argument("--no-gripper", action="store_true")
     args = parser.parse_args()
 
@@ -1382,7 +1524,9 @@ def main() -> int:
         host=args.policy_host, port=args.policy_port, task=args.policy_task,
         jpeg_quality=args.jpeg_quality, max_joint_step=args.max_joint_step,
         max_gripper_step_mm=args.max_gripper_step, max_data_age=args.max_data_age,
-        socket_timeout=args.policy_timeout)
+        socket_timeout=args.policy_timeout, control_rate=args.policy_rate,
+        execution_steps=args.policy_execution_steps,
+        prefetch_steps=args.policy_prefetch_steps)
     recorder_thread = RecorderThread(recorder, shared, args.fps)
 
     root = tk.Tk()

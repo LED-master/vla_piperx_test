@@ -12,7 +12,10 @@
     {"state": np.float32(7), "left": JPEG bytes, "right": JPEG bytes, "task": str}
     （也兼容直接传 HWC RGB uint8；GUI 客户端用 JPEG 以降低 SSH 隧道延迟）
 服务端返回：
-    {"action": np.float32(7+)}
+    {"actions": np.float32(N,7), "action": np.float32(7+)}
+
+客户端可传 chunk_steps=N。模型仍使用训练配置 chunk_size=50 预测完整动作块，
+服务端返回前 N 步（N<=50），由客户端本地按 30 Hz 执行并在后台预取下一块。
 """
 
 import argparse
@@ -137,13 +140,20 @@ def main():
     print("template keys:", [(k, (tuple(v.shape) if hasattr(v, "shape") else type(v).__name__),
                              (str(v.dtype) if hasattr(v, "dtype") else "")) for k, v in template.items()], flush=True)
 
-    def infer(obs):
+    def infer_chunk(obs):
+        requested = int(obs.get("chunk_steps", 1))
+        requested = max(1, min(requested, int(policy.config.chunk_size)))
+        # 保留模型训练时的 chunk_size=50；只调整实际取回/执行的 horizon。
+        policy.config.n_action_steps = requested
+        policy.reset()
         frame = build_frame(template, obs)
         batch = preprocess(frame)
-        with torch.inference_mode():
-            act = policy.select_action(batch)
-        act = postprocess(act)
-        return extract_action(act)
+        actions = []
+        for _ in range(requested):
+            with torch.inference_mode():
+                act = policy.select_action(batch)
+            actions.append(extract_action(postprocess(act))[:7])
+        return np.stack(actions, axis=0).astype(np.float32)
 
     # 自检：用数据集里的第一帧跑一次
     test_obs = {
@@ -182,8 +192,12 @@ def main():
                     obs["left"] = (template["observation.images.left"].permute(1, 2, 0).numpy() * 255).astype(np.uint8)
                 if obs.get("right") is None:
                     obs["right"] = (template["observation.images.right"].permute(1, 2, 0).numpy() * 255).astype(np.uint8)
-                act = infer(obs)
-                send_msg(conn, {"action": act[:7], "infer_s": time.monotonic() - t0})
+                actions = infer_chunk(obs)
+                send_msg(conn, {
+                    "actions": actions,
+                    "action": actions[0],
+                    "infer_s": time.monotonic() - t0,
+                })
         except (ConnectionError, BrokenPipeError, OSError) as exc:
             print("client disconnected:", exc, flush=True)
         finally:

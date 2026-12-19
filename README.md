@@ -55,6 +55,22 @@ cd /home/alaric/VLA_PIPER_X/2026-12-18_piperx_pi05_real_deploy
 
 策略默认关闭，只有确认现场安全后在 GUI 中勾选“π0.5 策略控制”才会向机械臂发动作。取消勾选、关闭 GUI 或正常断开不会失能、复位或自动回零；电子急停后使用独立的“恢复急停”按钮，并先做好物理支撑。
 
+### π0.5 动作块与 30 Hz 执行
+
+- 模型保持训练配置 `chunk_size=50`，一次推理预测完整 50 步。
+- 服务端可按请求返回前 N 步，客户端按本地时钟在 30 Hz 执行。
+- 默认一次执行 50 步，缓冲区剩余 15 步时后台预取下一块，避免网络 RTT 直接压低控制频率。
+- 可以测试更短的重规划窗口，但不需要修改模型权重：
+
+```bash
+bash scripts/deploy_pi05.sh \
+  --policy-rate 30 \
+  --policy-execution-steps 20 \
+  --policy-prefetch-steps 10
+```
+
+执行步数越短，模型重新看图的频率越高；默认建议先比较 `50/15` 和 `20/10`，再决定是否尝试 `10/5`。`5` 步只有约 0.17 秒执行窗口，P95 网络时延下可能出现短暂等待。
+
 ## 数据与导出
 
 - 原始数据：`data/datasets/pi05_raw/pick_the_orange_lock_and_place_it_in_the_box/`
