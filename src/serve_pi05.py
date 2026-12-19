@@ -14,7 +14,7 @@
 服务端返回：
     {"actions": np.float32(N,7), "action": np.float32(7+)}
 
-默认配置为预测 20 步、只返回/执行前 5 步，然后下一次推理重新规划。
+默认配置为预测 20 步、只返回/执行前 10 步，然后下一次推理重新规划。
 这两个 horizon 可用命令行参数调整。
 """
 
@@ -125,7 +125,7 @@ def main():
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--prediction-steps", type=int, default=20,
                         help="每次模型预测的动作 horizon")
-    parser.add_argument("--execution-steps", type=int, default=5,
+    parser.add_argument("--execution-steps", type=int, default=10,
                         help="每次取回并执行的动作步数，必须不大于 prediction-steps")
     parser.add_argument("--selftest", action="store_true")
     args = parser.parse_args()
