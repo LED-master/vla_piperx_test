@@ -598,7 +598,13 @@ class PolicyThread(threading.Thread):
                     ValueError, KeyError, TypeError) as exc:
                 self.close_connection()
                 if self._still_current(generation):
-                    self._fail(generation, f"策略服务连接失败：{exc}")
+                    if isinstance(exc, ConnectionRefusedError) or getattr(exc, "errno", None) == 111:
+                        message = (
+                            "策略服务连接失败：本机 8080 未监听。"
+                            "请关闭 GUI 后运行 armpi，或另开终端建立 SSH 策略隧道")
+                    else:
+                        message = f"策略服务连接失败：{exc}"
+                    self._fail(generation, message)
             except Exception as exc:  # noqa: BLE001
                 self.close_connection()
                 if self._still_current(generation):
